@@ -14,14 +14,37 @@ app.get("/health", (req, res) => {
 
 app.post("/reports", async (req, res) => {
   try {
+    const idempotencyKey = req.get("Idempotency-Key");
+
+    if (!idempotencyKey) {
+      return res.status(400).json({
+        error: "Idempotency-Key header is required"
+      });
+    }
+
+    const existingReport = db
+      .prepare(`
+        SELECT id
+        FROM reports
+        WHERE idempotency_key = ?
+      `)
+      .get(idempotencyKey);
+
+    if (existingReport) {
+      return res.status(200).json({
+        id: existingReport.id,
+        file: `/reports/${existingReport.id}/file`
+      });
+    }
+
     const createdAt = new Date().toISOString();
 
     const result = db
       .prepare(`
-        INSERT INTO reports (path, created_at)
-        VALUES (?, ?)
+        INSERT INTO reports (path, created_at, idempotency_key)
+        VALUES (?, ?, ?)
       `)
-      .run("", createdAt);
+      .run("", createdAt, idempotencyKey);
 
     const reportId = Number(result.lastInsertRowid);
 
