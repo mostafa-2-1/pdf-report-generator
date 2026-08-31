@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/app.js",
-    "seed": "node src/seed.js"
+    "seed": "node src/seed.js",
+    "pdf": "node src/generate-test-pdf.js"
   },
   "keywords": [],
   "author": "",
