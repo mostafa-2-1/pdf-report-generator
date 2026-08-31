@@ -12,39 +12,38 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
+
 app.post("/reports", async (req, res) => {
   try {
-    const idempotencyKey = req.get("Idempotency-Key");
+    const force = req.body?.force === true;
 
-    if (!idempotencyKey) {
-      return res.status(400).json({
-        error: "Idempotency-Key header is required"
-      });
-    }
+    if (!force) {
+      const existingReport = db
+        .prepare(`
+          SELECT id
+          FROM reports
+          WHERE date(created_at) = date('now')
+          ORDER BY id DESC
+          LIMIT 1
+        `)
+        .get();
 
-    const existingReport = db
-      .prepare(`
-        SELECT id
-        FROM reports
-        WHERE idempotency_key = ?
-      `)
-      .get(idempotencyKey);
-
-    if (existingReport) {
-      return res.status(200).json({
-        id: existingReport.id,
-        file: `/reports/${existingReport.id}/file`
-      });
+      if (existingReport) {
+        return res.status(200).json({
+          id: existingReport.id,
+          file: `/reports/${existingReport.id}/file`
+        });
+      }
     }
 
     const createdAt = new Date().toISOString();
 
     const result = db
       .prepare(`
-        INSERT INTO reports (path, created_at, idempotency_key)
-        VALUES (?, ?, ?)
+        INSERT INTO reports (path, created_at)
+        VALUES (?, ?)
       `)
-      .run("", createdAt, idempotencyKey);
+      .run("", createdAt);
 
     const reportId = Number(result.lastInsertRowid);
 
@@ -74,6 +73,7 @@ app.post("/reports", async (req, res) => {
     });
   }
 });
+
 
 app.get("/reports/:id", (req, res) => {
   const report = db
